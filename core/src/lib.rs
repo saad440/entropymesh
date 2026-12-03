@@ -5,7 +5,18 @@
 //! it is exercised by host tests and experiments, and depends only on
 //! [`alloc`] collections and the pure-Rust [`libm`] math functions, so it can
 //! also be linked into the embedded firmware when an on-device estimator is
-//! needed.
+//! needed. The [`sequences`] module supplies deterministic control sequences
+//! and history alignment for reproducible experiments.
+//!
+//! # Background
+//!
+//! The estimators follow the information-theoretic view of complexity,
+//! self-organization and emergence described by Prokopenko, Boschetti and
+//! Ryan in *An Information-Theoretic Primer on Complexity,
+//! Self-Organization, and Emergence*, Complexity 15(1), 11–28 (2009).
+//! The term active information storage follows Lizier, Prokopenko and Zomaya,
+//! *Local measures of information storage in complex distributed computation*,
+//! Information Sciences 208, 39–54 (2012).
 //!
 //! # Conventions
 //!
@@ -26,6 +37,8 @@
 #![no_std]
 
 extern crate alloc;
+
+pub mod sequences;
 
 use alloc::collections::BTreeMap;
 use core::fmt;

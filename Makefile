@@ -1,4 +1,4 @@
-.PHONY: build flash check check-all test clean setup-vscode-distrorust
+.PHONY: build flash check check-all test ais clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -25,6 +25,12 @@ HOST_TARGET ?= x86_64-unknown-linux-gnu
 
 test:
 	env -u RUSTC_BOOTSTRAP cargo test -p entropymesh-core --target $(HOST_TARGET)
+
+# Runs the finite-history active information storage experiment
+# (examples/active_information_storage.rs) on the development host under the
+# same toolchain conditions as `make test`.
+ais:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example active_information_storage
 
 clean:
 	cargo clean
