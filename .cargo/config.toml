@@ -2,6 +2,7 @@
 include = ["esp-config.toml"]
 
 [target.riscv32imac-unknown-none-elf]
+linker = "ld.lld"
 runner = "espflash flash --monitor --chip esp32c6"
 
 [build]
@@ -14,4 +15,4 @@ rustflags = [
 target = "riscv32imac-unknown-none-elf"
 
 [unstable]
-build-std = ["core"]
+build-std = ["core", "alloc"]
