@@ -8,9 +8,10 @@
 //! needed. The [`sequences`] module supplies deterministic control sequences
 //! and history alignment for reproducible experiments, the [`observations`]
 //! module quantizes raw samples into explicitly indexed records, the
-//! [`predictor`] module provides a causal adaptive one-step predictor, and
+//! [`predictor`] module provides a causal adaptive one-step predictor,
 //! the [`reporting`] module defines transmit/skip policies with
-//! synchronized replay semantics.
+//! synchronized replay semantics, and the [`benchmark`] module runs a
+//! policy over a stream and measures the reconstruction distortion.
 //!
 //! # Background
 //!
@@ -44,6 +45,7 @@
 
 extern crate alloc;
 
+pub mod benchmark;
 pub mod observations;
 pub mod predictor;
 pub mod reporting;

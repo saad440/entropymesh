@@ -124,3 +124,13 @@ fn alternating_control_stays_predictable_at_two_symbols() {
         "storage should be near one bit, got {stored}"
     );
 }
+
+#[test]
+fn history_pairs_align_integer_symbols() {
+    // The alignment is symbol-type generic: signed lattice indices from the
+    // quantized observation layer align exactly like binary symbols.
+    let seq = [10i64, -3, 7, 4];
+    let (histories, nexts) = history_pairs(&seq, 2);
+    assert_eq!(histories, vec![&[10i64, -3][..], &[-3, 7][..]]);
+    assert_eq!(nexts, vec![7, 4]);
+}

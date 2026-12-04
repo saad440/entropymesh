@@ -1,4 +1,4 @@
-.PHONY: build flash check check-all test ais predictor reporting clean setup-vscode-distrorust
+.PHONY: build flash check check-all test ais predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -43,6 +43,12 @@ predictor:
 # toolchain conditions as `make test`.
 reporting:
 	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example reporting_comparison
+
+# Runs the operational communication-distortion experiment
+# (examples/communication_distortion.rs) on the development host under the
+# same toolchain conditions as `make test`.
+distortion:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example communication_distortion
 
 clean:
 	cargo clean

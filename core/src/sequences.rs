@@ -58,6 +58,9 @@ pub fn repeated_block(block: &[u8], repetitions: usize) -> Vec<u8> {
 /// The ends are used without wraparound. The first `k` samples appear only
 /// inside histories. The final sample appears only as a next symbol.
 ///
+/// The symbol type is generic, so quantized samples mapped to integer
+/// lattice indices can be aligned directly.
+///
 /// # Examples
 ///
 /// ```
@@ -72,7 +75,7 @@ pub fn repeated_block(block: &[u8], repetitions: usize) -> Vec<u8> {
 ///
 /// Panics if `history_len` is zero or the sequence is not longer than the
 /// history.
-pub fn history_pairs(samples: &[u8], history_len: usize) -> (Vec<&[u8]>, Vec<u8>) {
+pub fn history_pairs<S: Copy>(samples: &[S], history_len: usize) -> (Vec<&[S]>, Vec<S>) {
     assert!(history_len >= 1, "history length must be at least one");
     assert!(
         samples.len() > history_len,
