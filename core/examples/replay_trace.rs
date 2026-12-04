@@ -23,8 +23,10 @@
 //! an explicit `TRACE=<path>`. The example itself takes a file path
 //! argument, or reads stdin when run without one. `make capture` discards
 //! bytes up to the first newline, because the resumed stream after the
-//! reader attaches starts mid-line with a garbled merge. Short traces
-//! illustrate the workflow. They are not reliable population estimates.
+//! reader attaches starts mid-line with a garbled merge. Rows before the
+//! last data header are discarded, so resetting the board during a capture
+//! yields a boot-aligned replay. Short traces illustrate the workflow. They
+//! are not reliable population estimates.
 
 use std::io::{self, Read};
 use std::process::exit;
@@ -83,6 +85,16 @@ fn parse_trace(text: &str) -> ParsedTrace {
     };
     for line in text.lines() {
         let line = line.trim();
+        if line.starts_with("# t_ms") {
+            // Data header: The firmware prints it at every boot. A repeated
+            // header means the board was reset during the capture. Earlier
+            // rows belong to the previous run and cannot align with the
+            // boot-cumulative diagnostics, so the replay keeps only the
+            // rows after the last header.
+            parsed.rows.clear();
+            parsed.comments += 1;
+            continue;
+        }
         if line.is_empty() || line.starts_with('#') {
             parsed.comments += 1;
             continue;
