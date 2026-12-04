@@ -7,8 +7,10 @@
 //! also be linked into the embedded firmware when an on-device estimator is
 //! needed. The [`sequences`] module supplies deterministic control sequences
 //! and history alignment for reproducible experiments, the [`observations`]
-//! module quantizes raw samples into explicitly indexed records, and the
-//! [`predictor`] module provides a causal adaptive one-step predictor.
+//! module quantizes raw samples into explicitly indexed records, the
+//! [`predictor`] module provides a causal adaptive one-step predictor, and
+//! the [`reporting`] module defines transmit/skip policies with
+//! synchronized replay semantics.
 //!
 //! # Background
 //!
@@ -44,6 +46,7 @@ extern crate alloc;
 
 pub mod observations;
 pub mod predictor;
+pub mod reporting;
 pub mod sequences;
 
 use alloc::collections::BTreeMap;
@@ -53,7 +56,7 @@ use libm::log2;
 /// Largest negative magnitude treated as summation roundoff rather than an error.
 const EPSILON: f64 = 1e-9;
 
-/// Error conditions reported by the estimators.
+/// Error conditions reported by the library.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreError {
     /// An input sequence was empty.
@@ -88,6 +91,19 @@ pub enum CoreError {
         /// The offending value.
         value: f64,
     },
+    /// A reporting period was configured below one.
+    InvalidPeriod {
+        /// The rejected period.
+        period: usize,
+    },
+    /// A transmitted observation index was not zero-started, strictly
+    /// increasing, or within the stream.
+    InvalidIndex {
+        /// The offending index.
+        index: u64,
+        /// The declared stream length.
+        stream_len: usize,
+    },
 }
 
 impl fmt::Display for CoreError {
@@ -108,6 +124,15 @@ impl fmt::Display for CoreError {
             }
             CoreError::NonFiniteSample { value } => {
                 write!(f, "sample must be finite, got {value}")
+            }
+            CoreError::InvalidPeriod { period } => {
+                write!(f, "reporting period must be at least one, got {period}")
+            }
+            CoreError::InvalidIndex { index, stream_len } => {
+                write!(
+                    f,
+                    "transmitted index {index} is invalid for a stream of length {stream_len}"
+                )
             }
         }
     }

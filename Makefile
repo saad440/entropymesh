@@ -1,4 +1,4 @@
-.PHONY: build flash check check-all test ais predictor clean setup-vscode-distrorust
+.PHONY: build flash check check-all test ais predictor reporting clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -37,6 +37,12 @@ ais:
 # toolchain conditions as `make test`.
 predictor:
 	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example predictor_baseline
+
+# Runs the reporting-policy comparison experiment
+# (examples/reporting_comparison.rs) on the development host under the same
+# toolchain conditions as `make test`.
+reporting:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example reporting_comparison
 
 clean:
 	cargo clean
