@@ -1,4 +1,4 @@
-.PHONY: build flash check check-all test ais clean setup-vscode-distrorust
+.PHONY: build flash check check-all test ais predictor clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -31,6 +31,12 @@ test:
 # same toolchain conditions as `make test`.
 ais:
 	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example active_information_storage
+
+# Runs the causal prediction baseline experiment
+# (examples/predictor_baseline.rs) on the development host under the same
+# toolchain conditions as `make test`.
+predictor:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example predictor_baseline
 
 clean:
 	cargo clean

@@ -6,7 +6,9 @@
 //! [`alloc`] collections and the pure-Rust [`libm`] math functions, so it can
 //! also be linked into the embedded firmware when an on-device estimator is
 //! needed. The [`sequences`] module supplies deterministic control sequences
-//! and history alignment for reproducible experiments.
+//! and history alignment for reproducible experiments, the [`observations`]
+//! module quantizes raw samples into explicitly indexed records, and the
+//! [`predictor`] module provides a causal adaptive one-step predictor.
 //!
 //! # Background
 //!
@@ -23,6 +25,8 @@
 //! - Empty input is rejected with an error rather than returning a
 //!   fabricated zero.
 //! - Paired inputs must have equal length.
+//! - Floating-point inputs and configuration parameters must be finite;
+//!   violations are rejected rather than propagated.
 //! - Outcomes with zero counts contribute nothing (`0 log 0` terms are
 //!   skipped by convention).
 //! - Sums that are mathematically nonnegative can come out slightly negative
@@ -38,6 +42,8 @@
 
 extern crate alloc;
 
+pub mod observations;
+pub mod predictor;
 pub mod sequences;
 
 use alloc::collections::BTreeMap;
@@ -65,6 +71,23 @@ pub enum CoreError {
         /// The offending value.
         value: f64,
     },
+    /// A predictor was configured with an order below one.
+    InvalidOrder {
+        /// The rejected order.
+        order: usize,
+    },
+    /// A numeric configuration parameter was not finite or not positive.
+    InvalidParameter {
+        /// Name of the rejected parameter.
+        name: &'static str,
+        /// The rejected value.
+        value: f64,
+    },
+    /// An input sample or value was not a finite number.
+    NonFiniteSample {
+        /// The offending value.
+        value: f64,
+    },
 }
 
 impl fmt::Display for CoreError {
@@ -76,6 +99,15 @@ impl fmt::Display for CoreError {
             }
             CoreError::NegativeInformation { value } => {
                 write!(f, "nonnegative quantity evaluated to {value}")
+            }
+            CoreError::InvalidOrder { order } => {
+                write!(f, "predictor order must be at least one, got {order}")
+            }
+            CoreError::InvalidParameter { name, value } => {
+                write!(f, "parameter {name} must be finite and positive, got {value}")
+            }
+            CoreError::NonFiniteSample { value } => {
+                write!(f, "sample must be finite, got {value}")
             }
         }
     }

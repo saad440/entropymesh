@@ -1,6 +1,6 @@
 [package]
 name         = "entropymesh-core"
-description  = "Discrete information-theoretic estimators for EntropyMesh"
+description  = "Discrete information-theoretic estimators and causal prediction for EntropyMesh"
 edition      = "2024"
 rust-version = "1.95"
 version      = "0.1.0"
