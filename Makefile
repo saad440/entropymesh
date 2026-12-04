@@ -1,4 +1,4 @@
-.PHONY: build flash check check-all test ais predictor reporting distortion clean setup-vscode-distrorust
+.PHONY: build flash monitor check check-all test ais predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -7,6 +7,18 @@ build:
 
 flash:
 	cargo run --release
+
+# Streams serial output from an already flashed board without re-flashing.
+# This is a plain port read: espflash's `monitor` subcommand is unusable as a
+# live-app console over USB-Serial-JTAG. Its connect-time reset recipes put
+# the chip into the ROM download mode (blank output, app dead until the next
+# flash), and the no-reset variants keep the app alive but then espflash
+# never finishes connecting because it expects a bootloader. A raw read
+# attaches instantly and the app resumes printing. Stop with Ctrl+C.
+# Override the device with: make monitor PORT=/dev/ttyUSB0
+PORT ?= /dev/ttyACM0
+monitor:
+	cat $(PORT)
 
 check:
 	cargo check
