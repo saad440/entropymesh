@@ -7,9 +7,15 @@
 )]
 #![deny(clippy::large_stack_frames)]
 
+use esp_println::println;
+
 use esp_hal::clock::CpuClock;
+use esp_hal::delay::Delay;
+use esp_hal::i2c::master::{Config, I2c};
 use esp_hal::main;
 use esp_hal::time::{Duration, Instant};
+
+use entropymesh::sht40;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -19,6 +25,17 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 // This creates a default app-descriptor required by the esp-idf bootloader.
 // For more information see: <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/system/app_image_format.html#application-description>
 esp_bootloader_esp_idf::esp_app_desc!();
+
+/// Sampling period of the serial observation trace.
+const SAMPLE_PERIOD_MS: u64 = 1000;
+
+/// Waits until `deadline`, ignoring time already lost to overruns.
+fn sleep_until(delay: &Delay, deadline: Instant) {
+    let remaining = deadline - Instant::now();
+    if remaining > Duration::from_micros(0) {
+        delay.delay_micros(remaining.as_micros() as u32);
+    }
+}
 
 #[allow(
     clippy::large_stack_frames,
@@ -30,12 +47,70 @@ fn main() -> ! {
     // generator parameters: -o esp32c6 --toolchain stable
 
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
-    let _peripherals = esp_hal::init(config);
+    let peripherals = esp_hal::init(config);
+    let delay = Delay::new();
 
-    loop {
-        let delay_start = Instant::now();
-        while delay_start.elapsed() < Duration::from_millis(500) {}
+    println!("entropymesh sensor bring-up: SHT40 on I2C0, SDA=GPIO6 SCL=GPIO7");
+
+    let mut i2c = match I2c::new(peripherals.I2C0, Config::default()) {
+        Ok(i2c) => i2c
+            // Bare pin singletons get open-drain operation plus the internal
+            // pull-up; external 4.7-10 k pull-ups remain the robust option for
+            // longer wires. GPIO6/GPIO7 avoid the C6 strapping pins
+            // (GPIO8/GPIO9/GPIO15).
+            .with_sda(peripherals.GPIO6)
+            .with_scl(peripherals.GPIO7),
+        Err(e) => {
+            println!("i2c init failed: {e:?}");
+            loop {
+                delay.delay_millis(1000);
+            }
+        }
+    };
+
+    println!("scanning i2c bus (addresses 0x08..=0x77) ...");
+    let mut found = 0;
+    for addr in 0x08..=0x77u8 {
+        // Probe with a one-byte write: a bare read leaves the SHT4x
+        // unresponsive until it has received its first command, so a read
+        // probe reports a healthy sensor as absent. Undefined command bytes
+        // are ignored by the sensor, and the frame must be non-empty because
+        // the driver rejects zero-length transactions.
+        if i2c.write(addr, &[0x00]).is_ok() {
+            println!("  device responding at 0x{addr:02X}");
+            found += 1;
+        }
+    }
+    if found == 0 {
+        println!("  no devices responding; check VDD=3V3, GND, SDA/SCL wiring");
     }
 
-    // for inspiration have a look at the examples at https://github.com/esp-rs/esp-hal/tree/esp-hal-v1.2.2/examples
+    match sht40::read_serial_number(&mut i2c, &delay, sht40::DEFAULT_ADDRESS) {
+        Ok(serial) => println!("sht40 serial number: 0x{serial:08X}"),
+        Err(e) => println!("sht40 serial number read failed: {e:?}"),
+    }
+
+    println!("# t_ms,round,temp_degc,rh_percent");
+    println!("# rows with an invalid marker report a failed reading instead");
+
+    let start = Instant::now();
+    let mut next_due = start + Duration::from_millis(SAMPLE_PERIOD_MS);
+    let mut round: u32 = 0;
+
+    loop {
+        round += 1;
+        let t_ms = (Instant::now() - start).as_millis();
+        match sht40::measure(&mut i2c, &delay, sht40::DEFAULT_ADDRESS) {
+            Ok(m) => println!(
+                "{t_ms},{round},{:.2},{:.2}",
+                m.temperature_c, m.humidity_pct
+            ),
+            Err(e) => println!("{t_ms},{round},invalid,{e:?}"),
+        }
+
+        // Fixed schedule: sleep to the next tick so timestamps drift only by
+        // the constant measurement latency, not by accumulated processing.
+        sleep_until(&delay, next_due);
+        next_due += Duration::from_millis(SAMPLE_PERIOD_MS);
+    }
 }
