@@ -7,3 +7,4 @@
 //! This library holds device-specific parts such as sensor drivers.
 
 pub mod sht40;
+pub mod telemetry;

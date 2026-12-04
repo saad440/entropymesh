@@ -16,6 +16,10 @@ use esp_hal::main;
 use esp_hal::time::{Duration, Instant};
 
 use entropymesh::sht40;
+use entropymesh::telemetry::{
+    Telemetry, DELTA_TOLERANCE_DEGC, PERIODIC_PERIOD, PREDICT_LEARNING_RATE, PREDICT_ORDER,
+    PREDICT_TOLERANCE_DEGC, QUANT_STEP_DEGC,
+};
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -45,6 +49,12 @@ fn sleep_until(delay: &Delay, deadline: Instant) {
 fn main() -> ! {
     // generator version: 2.0.0
     // generator parameters: -o esp32c6 --toolchain stable
+
+    // Global heap for the alloc-based entropymesh-core types (predictor
+    // windows, reporter state). Live usage is a few hundred bytes; 32 KiB
+    // leaves headroom for later on-device estimation without crowding
+    // dram_seg.
+    esp_alloc::heap_allocator!(size: 32 * 1024);
 
     let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
     let peripherals = esp_hal::init(config);
@@ -90,8 +100,16 @@ fn main() -> ! {
         Err(e) => println!("sht40 serial number read failed: {e:?}"),
     }
 
-    println!("# t_ms,round,temp_degc,rh_percent");
-    println!("# rows with an invalid marker report a failed reading instead");
+    let mut telemetry = Telemetry::new().expect("constant reporting parameters are valid");
+    println!(
+        "telemetry: quantization step {QUANT_STEP_DEGC} degC, periodic every {PERIODIC_PERIOD}, \
+         delta tol {DELTA_TOLERANCE_DEGC} degC, predictive order {PREDICT_ORDER} \
+         mu {PREDICT_LEARNING_RATE} tol {PREDICT_TOLERANCE_DEGC} degC"
+    );
+
+    println!("# t_ms,round,temp_degc,rh_percent,temp_q,pred,err,tx_p,tx_d,tx_x,n_p,n_d,n_x");
+    println!("# tx_* are 0/1 transmit decisions, n_* are cumulative counts; pred/err in degC");
+    println!("# rows with an invalid marker report a failed reading and contribute no observation");
 
     let start = Instant::now();
     let mut next_due = start + Duration::from_millis(SAMPLE_PERIOD_MS);
@@ -101,10 +119,25 @@ fn main() -> ! {
         round += 1;
         let t_ms = (Instant::now() - start).as_millis();
         match sht40::measure(&mut i2c, &delay, sht40::DEFAULT_ADDRESS) {
-            Ok(m) => println!(
-                "{t_ms},{round},{:.2},{:.2}",
-                m.temperature_c, m.humidity_pct
-            ),
+            Ok(m) => {
+                let diagnostics = telemetry
+                    .observe(m.temperature_c)
+                    .expect("sensor readings are finite by driver construction");
+                println!(
+                    "{t_ms},{round},{:.2},{:.2},{:.2},{:.6},{:.6},{},{},{},{},{},{}",
+                    m.temperature_c,
+                    m.humidity_pct,
+                    diagnostics.quantized,
+                    diagnostics.prediction,
+                    diagnostics.error,
+                    diagnostics.tx_periodic as u8,
+                    diagnostics.tx_delta as u8,
+                    diagnostics.tx_predictive as u8,
+                    diagnostics.n_periodic,
+                    diagnostics.n_delta,
+                    diagnostics.n_predictive,
+                );
+            }
             Err(e) => println!("{t_ms},{round},invalid,{e:?}"),
         }
 

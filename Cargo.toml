@@ -17,6 +17,14 @@ esp-println = { version = "0.18.0", features = ["esp32c6"] }
 
 critical-section = "1.2.0"
 
+# Causal prediction, quantized observations and reporting policies, shared
+# with the host experiments. no_std + alloc only; the firmware provides a
+# global heap allocator so its alloc-based types link in unchanged.
+entropymesh-core = { path = "core" }
+
+# Global heap for the alloc-based core types on the device.
+esp-alloc = { version = "0.11.0", features = ["esp32c6"] }
+
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html
 [profile.dev]

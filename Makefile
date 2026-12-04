@@ -1,4 +1,4 @@
-.PHONY: build flash monitor check check-all test ais predictor reporting distortion clean setup-vscode-distrorust
+.PHONY: build flash monitor capture check check-all test replay ais predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -17,8 +17,22 @@ flash:
 # attaches instantly and the app resumes printing. Stop with Ctrl+C.
 # Override the device with: make monitor PORT=/dev/ttyUSB0
 PORT ?= /dev/ttyACM0
+# Destination of `make capture` and input of `make replay`.
+TRACE ?= output/trace.csv
 monitor:
 	cat $(PORT)
+
+# Records live serial output to TRACE until interrupted with Ctrl+C: the
+# same plain port read as `monitor`, redirected to the gitignored output
+# directory. The app prints while no reader is attached, and the stream
+# resumes mid-line when the port opens, so the first delivered line is a
+# garbled merge of a pre-attach row fragment and the resumed row. The
+# pipeline discards bytes up to the first newline to start the file at a
+# clean line boundary. Caution: Do not read the port while flashing.
+# Usage: make capture [TRACE=<path>]
+capture:
+	mkdir -p $(dir $(TRACE))
+	cat $(PORT) | { IFS= read -r _ || exit 0; cat; } > $(TRACE)
 
 check:
 	cargo check
@@ -37,6 +51,16 @@ HOST_TARGET ?= x86_64-unknown-linux-gnu
 
 test:
 	env -u RUSTC_BOOTSTRAP cargo test -p entropymesh-core --target $(HOST_TARGET)
+
+# Replays a captured serial trace through the host-side pipeline
+# (examples/replay_trace.rs): the raw temperature column is re-quantized,
+# all three reporting policies are re-run, the recomputed diagnostics are
+# compared against the device-printed columns, and the quantized stream
+# gets its entropy / one-step conditional entropy summary. Usage:
+# make replay [TRACE=output/trace.csv]; run cargo directly with no path
+# argument to read stdin instead.
+replay:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example replay_trace -- $(TRACE)
 
 # Runs the finite-history active information storage experiment
 # (examples/active_information_storage.rs) on the development host under the
