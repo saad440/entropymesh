@@ -20,10 +20,10 @@ const PERIOD: f64 = 32.0;
 const AMPLITUDE: f64 = 4.0;
 const STEP: f64 = 0.5;
 const ORDER: usize = 4;
-const LEARNING_RATE: f64 = 0.02;
+const LEARNING_RATE: f64 = 0.5;
 
 fn mean_absolute_error(errors: &[f64]) -> f64 {
-    errors.iter().sum::<f64>() / errors.len() as f64
+    errors.iter().map(|error| error.abs()).sum::<f64>() / errors.len() as f64
 }
 
 fn main() {

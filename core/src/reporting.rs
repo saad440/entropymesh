@@ -83,8 +83,9 @@ impl Reporter {
     /// # Errors
     ///
     /// Returns [`CoreError::InvalidPeriod`] for a zero period,
-    /// [`CoreError::InvalidParameter`] for a non-finite or non-positive
-    /// tolerance or learning rate, and [`CoreError::InvalidOrder`] for a
+    /// [`CoreError::InvalidLearningRate`] for a learning rate outside
+    /// `(0, 2)`, [`CoreError::InvalidParameter`] for a non-finite or
+    /// non-positive tolerance, and [`CoreError::InvalidOrder`] for a
     /// zero-order predictive twin.
     pub fn new(policy: ReportPolicy) -> Result<Self, CoreError> {
         let predictor = match &policy {

@@ -86,6 +86,11 @@ pub enum CoreError {
         /// The rejected value.
         value: f64,
     },
+    /// A learning rate was outside `(0, 2)`.
+    InvalidLearningRate {
+        /// The rejected value.
+        value: f64,
+    },
     /// An input sample or value was not a finite number.
     NonFiniteSample {
         /// The offending value.
@@ -121,6 +126,12 @@ impl fmt::Display for CoreError {
             }
             CoreError::InvalidParameter { name, value } => {
                 write!(f, "parameter {name} must be finite and positive, got {value}")
+            }
+            CoreError::InvalidLearningRate { value } => {
+                write!(
+                    f,
+                    "learning rate must be finite and strictly between 0 and 2, got {value}"
+                )
             }
             CoreError::NonFiniteSample { value } => {
                 write!(f, "sample must be finite, got {value}")

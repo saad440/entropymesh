@@ -24,9 +24,11 @@ fn fresh_predictor_predicts_zero() {
 
 #[test]
 fn constant_sequence_errors_halve_once_weights_engage() {
-    // Order one, mu = 1/2, constant input: the error halves every step after
-    // the zero window stops blocking the update.
-    let mut predictor = LmsPredictor::new(1, 0.5).unwrap();
+    // Order one, mu = 1, constant input: the window of ones carries energy
+    // one, so the normalized denominator is always two and the effective
+    // plain-LMS rate is 1/2. The error halves every step after the zero
+    // window stops blocking the update.
+    let mut predictor = LmsPredictor::new(1, 1.0).unwrap();
     let errors = predictor.train(&[1.0; 8]).unwrap();
     let expected = [1.0, 1.0, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625];
     assert_eq!(errors, expected);
@@ -40,7 +42,7 @@ fn alternating_sequence_converges_to_exact_weights() {
     // the weights converge towards [1, 0] with w1 pinned at exactly zero
     // (its window tap is zero whenever the error is nonzero).
     let sequence: Vec<f64> = alternating(16).iter().map(|&s| f64::from(s)).collect();
-    let mut predictor = LmsPredictor::new(2, 0.5).unwrap();
+    let mut predictor = LmsPredictor::new(2, 1.0).unwrap();
     let errors = predictor.train(&sequence).unwrap();
     let expected = [
         0.0, 1.0, 0.0, 1.0, 0.0, 0.5, 0.0, 0.25, 0.0, 0.125, 0.0, 0.0625, 0.0, 0.03125, 0.0,
@@ -59,8 +61,8 @@ fn training_errors_satisfy_the_causal_prefix_property() {
     // continues to adapt, so only the boundary state can match.
     let a = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
     let b = [7.0, 8.0];
-    let mut short = LmsPredictor::new(3, 0.01).unwrap();
-    let mut long = LmsPredictor::new(3, 0.01).unwrap();
+    let mut short = LmsPredictor::new(3, 0.25).unwrap();
+    let mut long = LmsPredictor::new(3, 0.25).unwrap();
     let short_errors = short.train(&a).unwrap();
 
     let mut prefix_errors = Vec::with_capacity(a.len());
@@ -99,17 +101,15 @@ fn invalid_configuration_is_rejected() {
     ));
     assert!(matches!(
         LmsPredictor::new(1, 0.0),
-        Err(CoreError::InvalidParameter {
-            name: "learning rate",
-            value: 0.0
-        })
+        Err(CoreError::InvalidLearningRate { value: 0.0 })
     ));
     assert!(matches!(
         LmsPredictor::new(1, -1.0),
-        Err(CoreError::InvalidParameter {
-            name: "learning rate",
-            value: -1.0
-        })
+        Err(CoreError::InvalidLearningRate { value: -1.0 })
+    ));
+    assert!(matches!(
+        LmsPredictor::new(1, 2.0),
+        Err(CoreError::InvalidLearningRate { value: 2.0 })
     ));
     assert_eq!(
         quantize(1.0, 0.0),
@@ -156,7 +156,7 @@ fn lms_beats_zero_order_hold_on_a_smooth_signal() {
         .collect();
     let hold_mae = mean_absolute_error(&hold_errors);
 
-    let mut predictor = LmsPredictor::new(4, 0.02).unwrap();
+    let mut predictor = LmsPredictor::new(4, 0.5).unwrap();
     let lms_errors = predictor.train(&samples).unwrap();
     let lms_mae = mean_absolute_error(&lms_errors[1..]);
 
@@ -171,5 +171,5 @@ fn lms_beats_zero_order_hold_on_a_smooth_signal() {
 }
 
 fn mean_absolute_error(errors: &[f64]) -> f64 {
-    errors.iter().sum::<f64>() / errors.len() as f64
+    errors.iter().map(|error| error.abs()).sum::<f64>() / errors.len() as f64
 }

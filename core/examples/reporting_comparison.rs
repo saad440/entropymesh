@@ -67,14 +67,14 @@ fn main() {
         "predictive    (tol 0.5) ",
         &ReportPolicy::Predictive {
             order: 2,
-            learning_rate: 0.01,
+            learning_rate: 0.5,
             tolerance: 0.5,
         },
         &observations,
     );
     let policy = ReportPolicy::Predictive {
         order: 2,
-        learning_rate: 0.01,
+        learning_rate: 0.5,
         tolerance: 0.5,
     };
     let mut reporter = Reporter::new(policy).unwrap();
@@ -89,11 +89,11 @@ fn main() {
     println!("the receiver replays the same LMS twin trajectory from the transmitted subset");
     println!("alone.");
     println!();
-    println!("The predictive traffic share here is dominated by twin convergence, not by the");
-    println!("policy's ceiling: weight updates happen only at transmission events, so an");
-    println!("event-triggered stream starves its own predictor of adaptation steps, and the");
-    println!("final weights are still far from the tone model. The classical remedies are");
-    println!("normalized LMS (a full step per update regardless of input scale) or a periodic");
-    println!("forced refresh. Sweeping the tolerance against traffic and distortion is the");
-    println!("communication-distortion experiment. This is a deterministic fixture.");
+    println!("Weight updates happen only at transmission events, because the receiver must be");
+    println!("able to replicate every update from transmitted data alone. The normalized LMS");
+    println!("update makes each surviving update a near-full step, so the twin locks on");
+    println!("early. On this fixture the predictive policy then spends fewer transmissions");
+    println!("than send-on-delta at the same tolerance while every reconstruction error");
+    println!("stays within its bound. Sweeping the tolerance against traffic and distortion");
+    println!("is the communication-distortion experiment. This is a deterministic fixture.");
 }

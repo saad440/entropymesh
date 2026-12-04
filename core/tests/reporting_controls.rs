@@ -207,6 +207,14 @@ fn invalid_policy_configuration_is_rejected() {
     assert!(matches!(
         Reporter::new(ReportPolicy::Predictive {
             order: 2,
+            learning_rate: 2.5,
+            tolerance: 1.0
+        }),
+        Err(CoreError::InvalidLearningRate { value: 2.5 })
+    ));
+    assert!(matches!(
+        Reporter::new(ReportPolicy::Predictive {
+            order: 2,
             learning_rate: 0.5,
             tolerance: -1.0
         }),

@@ -1,4 +1,4 @@
-//! Causal one-step prediction with the least-mean-squares algorithm.
+//! Causal one-step prediction with normalized least-mean squares.
 //!
 //! The predictor keeps one weight per tap of a sliding history window. At
 //! every step it first forms a prediction from the strictly past samples in
@@ -7,15 +7,23 @@
 //! the sample it is about to predict, so live sensing and synchronized
 //! replay produce identical prediction trajectories.
 //!
-//! The update rule is the classical least-mean-squares gradient step
-//! `w <- w + mu * e * x`, after Widrow and Hoff, *Adaptive Switching
-//! Circuits*, IRE WESCON Convention Record, part 4, 96–104 (1960).
+//! The update rule is normalized least-mean squares,
+//! `w <- w + mu * e * x / (c + x^T x)`: the gradient step of Widrow and
+//! Hoff (*Adaptive Switching Circuits*, IRE WESCON Convention Record,
+//! part 4, 96–104 (1960)) with the per-sample normalization introduced by
+//! Nagumo and Noda (*A learning method for system identification*, IEEE
+//! Transactions on Automatic Control, 1967). Dividing by the window energy
+//! makes the step independent of the input scale: with `mu` near one, one
+//! update nearly cancels the current sample's error, and convergence no
+//! longer depends on the eigenvalue spread of the input correlation
+//! matrix.
 //!
-//! Plain LMS converges only for learning rates below a bound set by the
-//! input power, roughly `0 < mu < 2 / (order * P)` with `P` the mean square
-//! of the window contents. The constructor accepts any positive finite rate
-//! and leaves the stability judgment to the caller, because `P` depends on
-//! the signal.
+//! The per-sample error contraction factor is `1 - mu * rho` with
+//! `rho = x^T x / (c + x^T x)` in `[0, 1)`, so every `mu` in `(0, 2)` is
+//! contractive for every input and the constructor enforces that range.
+//! The fixed floor [`REGULARIZATION`] is a numerical guard for near-empty
+//! windows. Below a window energy of about `c` the update gracefully
+//! degrades toward a plain gradient step.
 
 use alloc::collections::VecDeque;
 use alloc::vec;
@@ -23,7 +31,13 @@ use alloc::vec::Vec;
 
 use crate::{checked_length, CoreError};
 
-/// Adaptive causal one-step predictor trained by least-mean squares.
+/// Denominator floor of the normalized update. It guards the division on
+/// near-zero windows and sets the window-energy scale below which the
+/// update degrades toward a plain gradient step.
+const REGULARIZATION: f64 = 1.0;
+
+/// Adaptive causal one-step predictor trained by normalized least-mean
+/// squares.
 ///
 /// The history window starts filled with zeros, so the first prediction of a
 /// fresh predictor is exactly zero. Missing history is treated as zeros
@@ -50,15 +64,14 @@ impl LmsPredictor {
     /// # Errors
     ///
     /// Returns [`CoreError::InvalidOrder`] if `order` is zero and
-    /// [`CoreError::InvalidParameter`] if `learning_rate` is zero, negative
-    /// or not finite.
+    /// [`CoreError::InvalidLearningRate`] if `learning_rate` is not finite
+    /// or not strictly between 0 and 2.
     pub fn new(order: usize, learning_rate: f64) -> Result<Self, CoreError> {
         if order == 0 {
             return Err(CoreError::InvalidOrder { order });
         }
-        if !learning_rate.is_finite() || learning_rate <= 0.0 {
-            return Err(CoreError::InvalidParameter {
-                name: "learning rate",
+        if !learning_rate.is_finite() || learning_rate <= 0.0 || learning_rate >= 2.0 {
+            return Err(CoreError::InvalidLearningRate {
                 value: learning_rate,
             });
         }
@@ -85,8 +98,8 @@ impl LmsPredictor {
     /// formed before the sample was seen.
     ///
     /// After the error is measured, each tap weight moves by
-    /// `learning_rate * error * window_tap`; the new sample then enters the
-    /// window and the oldest sample leaves it.
+    /// `learning_rate * error * window_tap / (c + window_energy)`; the new
+    /// sample then enters the window and the oldest sample leaves it.
     ///
     /// # Errors
     ///
@@ -98,8 +111,10 @@ impl LmsPredictor {
         }
         let prediction = self.predict();
         let error = sample - prediction;
+        let energy: f64 = self.window.iter().map(|past| past * past).sum();
+        let step = self.learning_rate * error / (REGULARIZATION + energy);
         for (weight, &past) in self.weights.iter_mut().zip(&self.window) {
-            *weight += self.learning_rate * error * past;
+            *weight += step * past;
         }
         self.window.push_back(sample);
         self.window.pop_front();
