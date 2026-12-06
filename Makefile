@@ -1,4 +1,4 @@
-.PHONY: build flash monitor capture check check-all test replay ais predictor reporting distortion clean setup-vscode-distrorust
+.PHONY: build flash monitor capture check check-all test replay ais transfer predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -67,6 +67,12 @@ replay:
 # same toolchain conditions as `make test`.
 ais:
 	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example active_information_storage
+
+# Runs the directed-information delayed-driver experiment
+# (examples/transfer_entropy.rs) on the development host under the same
+# toolchain conditions as `make test`.
+transfer:
+	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example transfer_entropy
 
 # Runs the causal prediction baseline experiment
 # (examples/predictor_baseline.rs) on the development host under the same

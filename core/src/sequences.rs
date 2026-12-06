@@ -3,6 +3,11 @@
 //! These sequences have exactly known structure. They are fixtures for
 //! reproducible experiments. Statistical randomness claims do not apply to
 //! them.
+//!
+//! The [`SplitMix64`] generator supports reproducible seeded draws for
+//! synthetic controls. It is a small integer-mixing construction chosen for
+//! portability and determinism, not a statistical-quality random number
+//! library and not cryptographically secure.
 
 use alloc::vec::Vec;
 
@@ -88,4 +93,156 @@ pub fn history_pairs<S: Copy>(samples: &[S], history_len: usize) -> (Vec<&[S]>, 
         nexts.push(samples[end]);
     }
     (histories, nexts)
+}
+
+/// Splits aligned `(target history, source history, next)` triples from a
+/// pair of equal-length series, where each history is a slice of
+/// `history_len` symbols ending immediately before the next target symbol.
+///
+/// With `n` samples per series and history length `k` there are `n - k`
+/// triples. The next symbol sits at target index `t`, with `t` running from
+/// `k` to `n - 1`; both histories cover indices `t - k` to `t - 1` of their
+/// series. The ends are used without wraparound.
+///
+/// This is the alignment behind
+/// [`transfer_entropy`](crate::transfer_entropy):
+/// `I(next; source history | target history)` is the finite-history
+/// transfer entropy from the source to the target.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::sequences::history_triples;
+///
+/// let (target_histories, source_histories, nexts) =
+///     history_triples(&[0u8, 1, 0], &[1u8, 1, 0], 1);
+/// assert_eq!(target_histories, vec![&[0u8][..], &[1u8][..]]);
+/// assert_eq!(source_histories, vec![&[1u8][..], &[1u8][..]]);
+/// assert_eq!(nexts, vec![1u8, 0]);
+/// ```
+///
+/// # Panics
+///
+/// Panics if `history_len` is zero, the series have different lengths, or
+/// the series are not longer than the history.
+pub fn history_triples<'a, S: Copy, T: Copy>(
+    target: &'a [S],
+    source: &'a [T],
+    history_len: usize,
+) -> (Vec<&'a [S]>, Vec<&'a [T]>, Vec<S>) {
+    assert!(history_len >= 1, "history length must be at least one");
+    assert!(
+        target.len() == source.len(),
+        "target and source must have equal lengths"
+    );
+    assert!(
+        target.len() > history_len,
+        "series must be longer than the history"
+    );
+    let count = target.len() - history_len;
+    let mut target_histories = Vec::with_capacity(count);
+    let mut source_histories = Vec::with_capacity(count);
+    let mut nexts = Vec::with_capacity(count);
+    for end in history_len..target.len() {
+        target_histories.push(&target[end - history_len..end]);
+        source_histories.push(&source[end - history_len..end]);
+        nexts.push(target[end]);
+    }
+    (target_histories, source_histories, nexts)
+}
+
+/// A seeded splitmix64 generator for reproducible synthetic sequences.
+///
+/// The same seed produces the same draw sequence on every platform and run.
+/// The algorithm is the fixed-increment form of the SplittableRandom
+/// generator presented by Steele, Lea and Flood in *Fast splittable
+/// pseudorandom number generators*, Proceedings of OOPSLA 2014, 453-472
+/// (2014), codified as splitmix64 in Vigna's public-domain reference
+/// implementation.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::sequences::SplitMix64;
+///
+/// let mut first = SplitMix64::new(7);
+/// let mut second = SplitMix64::new(7);
+/// assert_eq!(first.next_u64(), second.next_u64());
+/// ```
+pub struct SplitMix64 {
+    state: u64,
+}
+
+impl SplitMix64 {
+    /// Creates a generator from an arbitrary 64-bit seed.
+    pub fn new(seed: u64) -> Self {
+        Self { state: seed }
+    }
+
+    /// Returns the next mixed 64-bit value.
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut mixed = self.state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
+    }
+
+    /// Returns a coin flip that succeeds with `probability`, which must lie
+    /// in `[0, 1]`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `probability` is outside `[0, 1]`.
+    pub fn bernoulli(&mut self, probability: f64) -> bool {
+        assert!(
+            (0.0..=1.0).contains(&probability),
+            "probability must be between zero and one"
+        );
+        let draw = (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64);
+        draw < probability
+    }
+}
+
+/// Draws a seeded delayed-driver control pair `(source, target)`.
+///
+/// The source is a sequence of independent fair bits. The target lags the
+/// source one step behind through an exclusive-or with independent
+/// Bernoulli noise at `noise_probability`:
+/// `target[t + 1] = source[t] XOR noise[t]`, with a fair `target[0]`.
+///
+/// At history length one the population forward transfer entropy from the
+/// source to the target is `1 - h2(noise_probability)` bits, where `h2` is
+/// the binary entropy function, and the reverse direction is zero. Finite
+/// estimates fluctuate around these values, and the plug-in estimator is
+/// biased at short lengths.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::sequences::delayed_xor_driver;
+///
+/// let (source, target) = delayed_xor_driver(8, 0.25, 42);
+/// assert_eq!(source.len(), 8);
+/// assert_eq!(target.len(), 8);
+/// ```
+///
+/// # Panics
+///
+/// Panics if `length` is zero or `noise_probability` is outside `[0, 1]`.
+pub fn delayed_xor_driver(length: usize, noise_probability: f64, seed: u64) -> (Vec<u8>, Vec<u8>) {
+    assert!(length >= 1, "length must be at least one");
+    assert!(
+        (0.0..=1.0).contains(&noise_probability),
+        "noise probability must be between zero and one"
+    );
+    let mut rng = SplitMix64::new(seed);
+    let source: Vec<u8> = (0..length).map(|_| rng.next_u64() as u8 & 1).collect();
+    let mut target = Vec::with_capacity(length);
+    target.push(rng.next_u64() as u8 & 1);
+    for &symbol in &source[..length - 1] {
+        let noise = u8::from(rng.bernoulli(noise_probability));
+        target.push(symbol ^ noise);
+    }
+    (source, target)
 }

@@ -2,7 +2,8 @@
 //! constructed so the reported quantity has a known value in bits.
 
 use entropymesh_core::{
-    conditional_entropy, entropy, joint_entropy, mutual_information, CoreError,
+    conditional_entropy, conditional_mutual_information, entropy, joint_entropy,
+    mutual_information, CoreError,
 };
 
 const TOL: f64 = 1e-12;
@@ -118,4 +119,73 @@ fn mismatched_lengths_are_rejected() {
     assert_eq!(joint_entropy(&x, &y), Err(expected()));
     assert_eq!(mutual_information(&x, &y), Err(expected()));
     assert_eq!(conditional_entropy(&x, &y), Err(expected()));
+}
+
+#[test]
+fn xor_conditioning_creates_association() {
+    // C = A XOR B: unconditionally the bits share nothing, but given C each
+    // bit determines the other, so I(A; B | C) = 1 bit.
+    let a = [0, 0, 1, 1];
+    let b = [0, 1, 0, 1];
+    let c = [0, 1, 1, 0];
+    approx(mutual_information(&a, &b).unwrap(), 0.0);
+    approx(conditional_mutual_information(&a, &b, &c).unwrap(), 1.0);
+}
+
+#[test]
+fn conditioning_on_a_determining_variable_destroys_association() {
+    // X and Y are perfectly associated, but Z determines both, so the
+    // conditional association vanishes: I(X; Y | Z) = 0.
+    let x = [0, 1, 0, 1];
+    let y = [0, 1, 0, 1];
+    let z = [1, 0, 1, 0];
+    approx(mutual_information(&x, &y).unwrap(), 1.0);
+    approx(conditional_mutual_information(&x, &y, &z).unwrap(), 0.0);
+}
+
+#[test]
+fn fully_independent_triples_have_zero_conditional_mi() {
+    // (X, Y, Z) enumerates all eight binary triples equally.
+    let x = [0, 0, 0, 0, 1, 1, 1, 1];
+    let y = [0, 0, 1, 1, 0, 0, 1, 1];
+    let z = [0, 1, 0, 1, 0, 1, 0, 1];
+    approx(conditional_mutual_information(&x, &y, &z).unwrap(), 0.0);
+}
+
+#[test]
+fn conditional_mi_participates_in_the_chain_rule() {
+    // I(X; (Y, Z)) = I(X; Z) + I(X; Y | Z) holds exactly for plug-in
+    // estimates because both sides sum the same joint symbol counts.
+    let x = [0u8, 0, 0, 1, 2, 2];
+    let y = [0u8, 0, 1, 1, 1, 0];
+    let z = [1u8, 0, 1, 0, 0, 1];
+    let paired = [(0u8, 0u8), (0, 1), (1, 1), (1, 0), (0, 1), (1, 1)];
+    let joint = mutual_information(&x, &paired).unwrap();
+    let split = mutual_information(&x, &z).unwrap()
+        + conditional_mutual_information(&x, &y, &z).unwrap();
+    approx(joint, split);
+}
+
+#[test]
+fn conditional_mi_rejects_empty_and_mismatched_triples() {
+    assert_eq!(
+        conditional_mutual_information::<u8, u8, u8>(&[], &[], &[]),
+        Err(CoreError::EmptyInput)
+    );
+    let x = [0u8, 1];
+    let y = [0u8, 1, 0];
+    let z = [0u8, 1];
+    assert_eq!(
+        conditional_mutual_information(&x, &y, &z),
+        Err(CoreError::LengthMismatch { x_len: 2, y_len: 3 })
+    );
+    assert_eq!(
+        conditional_mutual_information(&y, &x, &z),
+        Err(CoreError::LengthMismatch { x_len: 3, y_len: 2 })
+    );
+    let short = [0u8];
+    assert_eq!(
+        conditional_mutual_information(&x, &x, &short),
+        Err(CoreError::LengthMismatch { x_len: 2, y_len: 1 })
+    );
 }

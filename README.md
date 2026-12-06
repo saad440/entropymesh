@@ -36,9 +36,9 @@ Could such relationships inform distributed prediction and communication? Does t
 
 ## Current implementation
 
-- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy and mutual information estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. Covered by host-side tests.
+- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy, mutual information and transfer entropy estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. Covered by host-side tests.
 - Firmware (repository root) — samples an SHT40 temperature/humidity sensor at approximately 1 Hz on an ESP32-C6, quantizes the temperature measurements to a 0.05 °C grid, evaluates all three reporting policies live, and produces a CSV trace of prediction diagnostics and reporting decisions.
-- [`core/examples/`](core/examples/) — reproducible experiments exploring finite-history information storage, causal prediction, reporting policies, and the trade-off between reporting frequency and reconstruction accuracy.
+- [`core/examples/`](core/examples/) — reproducible experiments exploring finite-history information storage, directed information between delayed signals, causal prediction, reporting policies, and the trade-off between reporting frequency and reconstruction accuracy.
 
 ## Try it
 
@@ -49,6 +49,7 @@ No hardware required:
 ```sh
 make test        # library tests
 make ais         # finite-history information storage
+make transfer    # directed information between delayed signals
 make predictor   # causal prediction baseline
 make reporting   # reporting-policy comparison
 make distortion  # tolerance / traffic / distortion sweep

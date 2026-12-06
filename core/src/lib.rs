@@ -1,7 +1,10 @@
 //! Discrete information-theoretic estimators used by EntropyMesh.
 //!
 //! All quantities are plug-in estimates computed from observed symbol counts
-//! and reported in bits (logarithm base 2). The code is platform-independent:
+//! and reported in bits (logarithm base 2). Alongside the marginal and joint
+//! measures, the library provides conditional mutual information and
+//! finite-history transfer entropy, which apply the same count logic over
+//! aligned histories. The code is platform-independent:
 //! it is exercised by host tests and experiments, and depends only on
 //! [`alloc`] collections and the pure-Rust [`libm`] math functions, so it can
 //! also be linked into the embedded firmware when an on-device estimator is
@@ -76,7 +79,8 @@ pub enum CoreError {
         /// The offending value.
         value: f64,
     },
-    /// A predictor was configured with an order below one.
+    /// A predictor or transfer-entropy history was configured with an order
+    /// below one.
     InvalidOrder {
         /// The rejected order.
         order: usize,
@@ -124,7 +128,10 @@ impl fmt::Display for CoreError {
                 write!(f, "nonnegative quantity evaluated to {value}")
             }
             CoreError::InvalidOrder { order } => {
-                write!(f, "predictor order must be at least one, got {order}")
+                write!(
+                    f,
+                    "predictor or history order must be at least one, got {order}"
+                )
             }
             CoreError::InvalidParameter { name, value } => {
                 write!(f, "parameter {name} must be finite and positive, got {value}")
@@ -175,6 +182,17 @@ fn checked_length(len: usize) -> Result<usize, CoreError> {
 fn checked_pair_len(x_len: usize, y_len: usize) -> Result<usize, CoreError> {
     if x_len != y_len {
         return Err(CoreError::LengthMismatch { x_len, y_len });
+    }
+    checked_length(x_len)
+}
+
+/// Rejects empty or differently sized triple inputs.
+fn checked_triple_len(x_len: usize, y_len: usize, z_len: usize) -> Result<usize, CoreError> {
+    if x_len != y_len {
+        return Err(CoreError::LengthMismatch { x_len, y_len });
+    }
+    if x_len != z_len {
+        return Err(CoreError::LengthMismatch { x_len, y_len: z_len });
     }
     checked_length(x_len)
 }
@@ -279,4 +297,110 @@ pub fn mutual_information<S: Ord, T: Ord>(x: &[S], y: &[T]) -> Result<f64, CoreE
         mi += p_xy * log2(p_xy / (p_x * p_y));
     }
     nonnegative(mi)
+}
+
+/// Conditional mutual information `I(X; Y | Z) = H(X | Z) - H(X | Y, Z)`,
+/// in bits, computed directly from joint counts:
+/// `I(X;Y|Z) = sum over x,y,z of p(x,y,z) log2 [ p(x,y,z) p(z) / (p(x,z) p(y,z)) ]`.
+///
+/// Conditioning can create, concentrate or destroy association. The result
+/// is therefore generally not bounded by the unconditional
+/// [`mutual_information`] of the same pair.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::{conditional_mutual_information, mutual_information};
+///
+/// // Independent fair bits A and B, with C = A XOR B. Unconditionally the
+/// // bits share nothing; given C, each bit determines the other.
+/// let a = [0u8, 0, 1, 1];
+/// let b = [0u8, 1, 0, 1];
+/// let c = [0u8, 1, 1, 0];
+/// assert_eq!(mutual_information(&a, &b).unwrap(), 0.0);
+/// assert_eq!(conditional_mutual_information(&a, &b, &c).unwrap(), 1.0);
+/// ```
+///
+/// # Errors
+///
+/// Returns [`CoreError::EmptyInput`] if any input is empty or
+/// [`CoreError::LengthMismatch`] if their lengths differ.
+pub fn conditional_mutual_information<S: Ord, T: Ord, U: Ord>(
+    x: &[S],
+    y: &[T],
+    z: &[U],
+) -> Result<f64, CoreError> {
+    let total = checked_triple_len(x.len(), y.len(), z.len())?;
+    let n = total as f64;
+    let mut joint_xyz: BTreeMap<(&S, &T, &U), usize> = BTreeMap::new();
+    let mut joint_xz: BTreeMap<(&S, &U), usize> = BTreeMap::new();
+    let mut joint_yz: BTreeMap<(&T, &U), usize> = BTreeMap::new();
+    let mut marginal_z: BTreeMap<&U, usize> = BTreeMap::new();
+    for ((sx, sy), sz) in x.iter().zip(y.iter()).zip(z.iter()) {
+        *joint_xyz.entry((sx, sy, sz)).or_insert(0) += 1;
+        *joint_xz.entry((sx, sz)).or_insert(0) += 1;
+        *joint_yz.entry((sy, sz)).or_insert(0) += 1;
+        *marginal_z.entry(sz).or_insert(0) += 1;
+    }
+    let mut cmi = 0.0;
+    for (&(sx, sy, sz), &count) in &joint_xyz {
+        let p_xyz = count as f64 / n;
+        let p_xz = joint_xz[&(sx, sz)] as f64 / n;
+        let p_yz = joint_yz[&(sy, sz)] as f64 / n;
+        let p_z = marginal_z[sz] as f64 / n;
+        cmi += p_xyz * log2(p_xyz * p_z / (p_xz * p_yz));
+    }
+    nonnegative(cmi)
+}
+
+/// Finite-history transfer entropy from `source` to `target`, in bits:
+///
+/// `TE_{Y -> X}^{(k)} = I(X_{t+1}; Y_t^{(k)} | X_t^{(k)})`
+///
+/// computed as the conditional mutual information between the next target
+/// symbol, the equally long source history and the target history. With `n`
+/// samples per series and history length `k`, the estimate uses the `n - k`
+/// positions where both complete histories and the next symbol exist,
+/// without wraparound.
+///
+/// The estimate is directional: swapping the series measures the opposite
+/// direction and generally differs. It measures statistical association
+/// over the aligned samples, not proof of physical causation, and it is
+/// distinct from time-lagged pairwise [`mutual_information`], which does
+/// not condition on the target's own history.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::transfer_entropy;
+///
+/// // The target repeats the source delayed by one step, with an arbitrary
+/// // start. At history one the source's present symbol determines the
+/// // target's next symbol beyond the target's own history.
+/// let source = [0u8, 0, 1, 1, 0, 0, 1, 1, 0];
+/// let target = [1u8, 0, 0, 1, 1, 0, 0, 1, 1];
+/// assert_eq!(transfer_entropy(&target, &source, 1).unwrap(), 1.0);
+/// ```
+///
+/// # Errors
+///
+/// Returns [`CoreError::InvalidOrder`] if `history_len` is zero,
+/// [`CoreError::LengthMismatch`] if the series have different lengths, and
+/// [`CoreError::EmptyInput`] if either series is empty or no aligned
+/// samples remain (the series are not longer than the history).
+pub fn transfer_entropy<S: Ord + Copy, T: Ord + Copy>(
+    target: &[S],
+    source: &[T],
+    history_len: usize,
+) -> Result<f64, CoreError> {
+    if history_len == 0 {
+        return Err(CoreError::InvalidOrder { order: 0 });
+    }
+    checked_pair_len(target.len(), source.len())?;
+    if target.len() <= history_len {
+        return Err(CoreError::EmptyInput);
+    }
+    let (target_histories, source_histories, nexts) =
+        sequences::history_triples(target, source, history_len);
+    conditional_mutual_information(&nexts, &source_histories, &target_histories)
 }
