@@ -87,9 +87,9 @@ Coming up next: a second node, wireless communication and longer synchronized me
 
 ## References
 
-- M. Prokopenko, F. Boschetti and A. J. Ryan, [An Information-Theoretic Primer on Complexity, Self-Organization, and Emergence](https://doi.org/10.1002/cplx.20249), *Complexity* **15**, 11–28 (2009).
-- J. T. Lizier, M. Prokopenko and A. Y. Zomaya, [Local Measures of Information Storage in Complex Distributed Computation](https://doi.org/10.1016/j.ins.2012.04.016), *Information Sciences* **208**, 39–54 (2012).
-- T. Schreiber, [Measuring Information Transfer](https://doi.org/10.1103/PhysRevLett.85.461), *Physical Review Letters* **85**, 461–464 (2000).
+- M. Prokopenko, F. Boschetti, and A. J. Ryan, "An Information-Theoretic Primer on Complexity, Self-Organization, and Emergence", *Complexity* **15**, 11–28 (2009). https://doi.org/10.1002/cplx.20249
+- J. T. Lizier, M. Prokopenko, and A. Y. Zomaya, "Local Measures of Information Storage in Complex Distributed Computation", *Information Sciences* **208**, 39–54 (2012). https://doi.org/10.1016/j.ins.2012.04.016
+- T. Schreiber, "Measuring Information Transfer", *Physical Review Letters* **85**, 461–464 (2000). https://doi.org/10.1103/PhysRevLett.85.461
 
 ---
 

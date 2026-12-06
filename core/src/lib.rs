@@ -19,12 +19,12 @@
 //! # Background
 //!
 //! The estimators follow the information-theoretic view of complexity,
-//! self-organization and emergence described by Prokopenko, Boschetti and
-//! Ryan in *An Information-Theoretic Primer on Complexity,
-//! Self-Organization, and Emergence*, Complexity 15(1), 11–28 (2009).
-//! The term active information storage follows Lizier, Prokopenko and Zomaya,
-//! *Local measures of information storage in complex distributed computation*,
-//! Information Sciences 208, 39–54 (2012).
+//! self-organization and emergence described by M. Prokopenko,
+//! F. Boschetti, and A. J. Ryan, "An Information-Theoretic Primer on
+//! Complexity, Self-Organization, and Emergence", Complexity 15, 11–28
+//! (2009). The term active information storage follows J. T. Lizier,
+//! M. Prokopenko, and A. Y. Zomaya, "Local Measures of Information Storage
+//! in Complex Distributed Computation", Information Sciences 208, 39–54 (2012).
 //!
 //! # Conventions
 //!

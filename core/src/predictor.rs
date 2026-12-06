@@ -8,11 +8,12 @@
 //! replay produce identical prediction trajectories.
 //!
 //! The update rule is normalized least-mean squares,
-//! `w <- w + mu * e * x / (c + x^T x)`: the gradient step of Widrow and
-//! Hoff (*Adaptive Switching Circuits*, IRE WESCON Convention Record,
-//! part 4, 96–104 (1960)) with the per-sample normalization introduced by
-//! Nagumo and Noda (*A learning method for system identification*, IEEE
-//! Transactions on Automatic Control, 1967). Dividing by the window energy
+//! `w <- w + mu * e * x / (c + x^T x)`: the gradient step of B. Widrow and
+//! M. E. Hoff, "Adaptive Switching Circuits", IRE WESCON Convention Record 4,
+//! 96–104 (1960), with the per-sample normalization introduced by
+//! J. Nagumo and A. Noda, "A learning method for system identification",
+//! IEEE Transactions on Automatic Control 12, 282–287 (1967).
+//! Dividing by the window energy
 //! makes the step independent of the input scale: with `mu` near one, one
 //! update nearly cancels the current sample's error, and convergence no
 //! longer depends on the eigenvalue spread of the input correlation

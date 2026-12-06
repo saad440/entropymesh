@@ -155,10 +155,10 @@ pub fn history_triples<'a, S: Copy, T: Copy>(
 ///
 /// The same seed produces the same draw sequence on every platform and run.
 /// The algorithm is the fixed-increment form of the SplittableRandom
-/// generator presented by Steele, Lea and Flood in *Fast splittable
-/// pseudorandom number generators*, Proceedings of OOPSLA 2014, 453-472
-/// (2014), codified as splitmix64 in Vigna's public-domain reference
-/// implementation.
+/// generator presented by G. L. Steele Jr., D. Lea, and C. H. Flood,
+/// "Fast splittable pseudorandom number generators", in Proceedings of
+/// OOPSLA 2014, 453-472 (2014), codified as splitmix64 in Vigna's
+/// public-domain reference implementation.
 ///
 /// # Examples
 ///
