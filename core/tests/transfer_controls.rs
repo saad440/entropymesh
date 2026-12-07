@@ -92,7 +92,7 @@ fn delayed_driver_reverse_and_unrelated_controls_stay_near_zero() {
     );
     // An independent stream with a different seed: the source carries no
     // information about it beyond finite-sample bias.
-    let (unrelated_source, unrelated_target) = delayed_xor_driver(SAMPLES, 0.1, 43);
+    let (_unrelated_source, unrelated_target) = delayed_xor_driver(SAMPLES, 0.1, 43);
     let unrelated = transfer_entropy(&unrelated_target, &source, 1).unwrap();
     assert!(
         unrelated <= NOISE_TOL,
