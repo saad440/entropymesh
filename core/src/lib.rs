@@ -11,7 +11,8 @@
 //! needed. The [`sequences`] module supplies deterministic control sequences
 //! and history alignment for reproducible experiments, the [`observations`]
 //! module quantizes raw samples into explicitly indexed records, the
-//! [`predictor`] module provides a causal adaptive one-step predictor,
+//! [`predictor`] module provides causal adaptive one-step predictors, for
+//! a single series and for a target series with an aligned neighbour series,
 //! the [`reporting`] module defines transmit/skip policies with
 //! synchronized replay semantics, and the [`benchmark`] module runs a
 //! policy over a stream and measures the reconstruction distortion.

@@ -246,3 +246,62 @@ pub fn delayed_xor_driver(length: usize, noise_probability: f64, seed: u64) -> (
     }
     (source, target)
 }
+
+/// Draws a seeded linear coupling pair `(source, target)`.
+///
+/// The source is a sequence of independent fair ±1 levels. The target
+/// follows a first-order autoregressive process with exogenous input,
+/// `X_{t+1} = alpha * X_t + beta * Y_t + delta * N_t`, where `Y_t` is the
+/// source level of the same round and `N_t` is an independent fair ±1
+/// innovation. The target starts at zero; that initial transient decays
+/// geometrically for `|alpha| < 1`.
+///
+/// Because the source and the innovation are independent of the target's
+/// past, the best one-step predictor from the target's own history alone
+/// is `alpha * X_t` with residual variance `beta^2 + delta^2` for these
+/// unit-variance drives. A predictor that also sees the neighbour's
+/// contemporaneous level can represent `alpha * X_t + beta * Y_t` exactly
+/// and leaves residual variance `delta^2`. The population residual
+/// variance ratio of neighbour-augmented over local prediction is
+/// therefore `delta^2 / (beta^2 + delta^2)`.
+///
+/// # Examples
+///
+/// ```
+/// use entropymesh_core::sequences::arx1_driver;
+///
+/// let (source, target) = arx1_driver(8, 0.5, 1.0, 1.0, 42);
+/// assert_eq!(source.len(), 8);
+/// assert_eq!(target.len(), 8);
+/// assert_eq!(target[0], 0.0);
+/// ```
+///
+/// # Panics
+///
+/// Panics if `length` is zero or a model parameter is not finite.
+/// Stationarity additionally requires `|alpha| < 1`. Choosing a
+/// nonstationary parameterization is the caller's responsibility.
+pub fn arx1_driver(
+    length: usize,
+    alpha: f64,
+    beta: f64,
+    delta: f64,
+    seed: u64,
+) -> (Vec<f64>, Vec<f64>) {
+    assert!(length >= 1, "length must be at least one");
+    assert!(
+        alpha.is_finite() && beta.is_finite() && delta.is_finite(),
+        "model parameters must be finite"
+    );
+    let mut rng = SplitMix64::new(seed);
+    let level = |rng: &mut SplitMix64| if rng.next_u64() & 1 == 0 { 1.0 } else { -1.0 };
+    let source: Vec<f64> = (0..length).map(|_| level(&mut rng)).collect();
+    let mut target = Vec::with_capacity(length);
+    let mut state = 0.0;
+    target.push(state);
+    for &source_sample in &source[..length - 1] {
+        state = alpha * state + beta * source_sample + delta * level(&mut rng);
+        target.push(state);
+    }
+    (source, target)
+}
