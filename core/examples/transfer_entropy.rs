@@ -1,4 +1,4 @@
-//! Directed information between delayed signals.
+//! Transfer entropy between delayed signals.
 //!
 //! The delayed-driver control draws seeded independent fair source bits and
 //! forms the target by delaying the source one step and adding independent

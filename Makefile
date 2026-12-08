@@ -68,7 +68,7 @@ replay:
 ais:
 	env -u RUSTC_BOOTSTRAP cargo run -p entropymesh-core --target $(HOST_TARGET) --example active_information_storage
 
-# Runs the directed-information delayed-driver experiment
+# Runs the transfer-entropy delayed-driver experiment
 # (examples/transfer_entropy.rs) on the development host under the same
 # toolchain conditions as `make test`.
 transfer:
