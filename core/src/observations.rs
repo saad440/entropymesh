@@ -84,7 +84,7 @@ pub fn quantized_observations(samples: &[f64], step: f64) -> Result<Vec<Observat
 }
 
 /// Rejects a nonpositive or non-finite quantization step.
-fn checked_step(step: f64) -> Result<(), CoreError> {
+pub(crate) fn checked_step(step: f64) -> Result<(), CoreError> {
     if !step.is_finite() || step <= 0.0 {
         Err(CoreError::InvalidParameter {
             name: "quantization step",

@@ -14,8 +14,10 @@
 //! [`predictor`] module provides causal adaptive one-step predictors, for
 //! a single series and for a target series with an aligned neighbour series,
 //! the [`reporting`] module defines transmit/skip policies with
-//! synchronized replay semantics, and the [`benchmark`] module runs a
-//! policy over a stream and measures the reconstruction distortion.
+//! synchronized replay semantics, the [`packets`] module defines
+//! transport-independent wire frames together with their receiver-side
+//! acceptance rules, and the [`benchmark`] module runs a policy
+//! over a stream and measures the reconstruction distortion.
 //!
 //! # Background
 //!
@@ -51,6 +53,7 @@ extern crate alloc;
 
 pub mod benchmark;
 pub mod observations;
+pub mod packets;
 pub mod predictor;
 pub mod reporting;
 pub mod sequences;
@@ -116,6 +119,28 @@ pub enum CoreError {
         /// The declared stream length.
         stream_len: usize,
     },
+    /// A frame buffer did not have the exact encoded frame length.
+    InvalidFrameLength {
+        /// The length a frame buffer must have.
+        expected: usize,
+        /// The length of the rejected buffer.
+        actual: usize,
+    },
+    /// A frame did not start with the protocol magic bytes.
+    UnknownFrameMagic {
+        /// The rejected leading bytes.
+        magic: [u8; 2],
+    },
+    /// A frame declared a protocol version this library does not implement.
+    UnknownProtocolVersion {
+        /// The rejected version byte.
+        version: u8,
+    },
+    /// A frame declared an unknown frame kind byte.
+    UnknownFrameKind {
+        /// The rejected kind byte.
+        kind: u8,
+    },
 }
 
 impl fmt::Display for CoreError {
@@ -154,6 +179,18 @@ impl fmt::Display for CoreError {
                     f,
                     "transmitted index {index} is invalid for a stream of length {stream_len}"
                 )
+            }
+            CoreError::InvalidFrameLength { expected, actual } => {
+                write!(f, "frame buffer must hold exactly {expected} bytes, got {actual}")
+            }
+            CoreError::UnknownFrameMagic { magic } => {
+                write!(f, "frame magic bytes {:02x?} are not recognized", magic)
+            }
+            CoreError::UnknownProtocolVersion { version } => {
+                write!(f, "frame declares unsupported protocol version {version}")
+            }
+            CoreError::UnknownFrameKind { kind } => {
+                write!(f, "frame declares unknown kind byte {kind}")
             }
         }
     }
