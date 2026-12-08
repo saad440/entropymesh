@@ -36,7 +36,7 @@ Could such relationships inform distributed prediction and communication? Does t
 
 ## Current implementation
 
-- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy, mutual information and transfer entropy estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. Covered by host-side tests.
+- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy, mutual information and transfer entropy estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. It also defines the wire protocol and receiver-side reconstruction for the planned node-to-node link. Covered by host-side tests.
 - Firmware (repository root) — samples an SHT40 temperature/humidity sensor at approximately 1 Hz on an ESP32-C6, quantizes the temperature measurements to a 0.05 °C grid, evaluates all three reporting policies live, and produces a CSV trace of prediction diagnostics and reporting decisions.
 - [`core/examples/`](core/examples/) — reproducible experiments exploring finite-history information storage, directed information between delayed signals, causal prediction, reporting policies, and the trade-off between reporting frequency and reconstruction accuracy.
 
@@ -77,11 +77,11 @@ For the replay comparison, the capture must cover a device boot: run `make captu
 
 ## Limitations and further directions
 
-- One node, one sensor, minutes-long traces. No inter-node radio communication yet.
+- One node, one sensor, minutes-long traces. The wire protocol and receiver-side reconstruction are implemented and tested in the core, but no radio link between nodes runs yet.
 - Information-theoretic estimates use discrete plug-in estimators and depend on the quantization, history length and available sample size.
 - Information-theoretic analysis is currently performed on the host. Embedded reporting decisions are driven by prediction errors and fixed thresholds.
 - The predictor is a deliberately small NLMS filter.
-- Transfer entropy and multi-node analysis are future work.
+- Measuring information transfer between live nodes, and multi-node analysis, are future work.
 
 Coming up next: a second node, wireless communication and longer synchronized measurement. Beyond these, a direction of interest is whether estimates of information storage and transfer can inform the nodes' prediction and reporting strategies, allowing the network to adapt its communication behaviour to the changing informational relationships between the physical processes it observes.
 
