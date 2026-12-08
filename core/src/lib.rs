@@ -16,7 +16,8 @@
 //! the [`reporting`] module defines transmit/skip policies with
 //! synchronized replay semantics, the [`packets`] module defines
 //! transport-independent wire frames together with their receiver-side
-//! acceptance rules, and the [`benchmark`] module runs a policy
+//! acceptance rules, the [`receiver`] module turns those frames into an
+//! online reconstruction, and the [`benchmark`] module runs a policy
 //! over a stream and measures the reconstruction distortion.
 //!
 //! # Background
@@ -55,6 +56,7 @@ pub mod benchmark;
 pub mod observations;
 pub mod packets;
 pub mod predictor;
+pub mod receiver;
 pub mod reporting;
 pub mod sequences;
 

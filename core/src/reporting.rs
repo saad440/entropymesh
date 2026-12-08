@@ -88,25 +88,13 @@ impl Reporter {
     /// non-positive tolerance, and [`CoreError::InvalidOrder`] for a
     /// zero-order predictive twin.
     pub fn new(policy: ReportPolicy) -> Result<Self, CoreError> {
+        checked_policy(&policy)?;
         let predictor = match &policy {
-            ReportPolicy::Periodic { period } => {
-                if *period == 0 {
-                    return Err(CoreError::InvalidPeriod { period: *period });
-                }
-                None
-            }
-            ReportPolicy::SendOnDelta { tolerance } => {
-                checked_tolerance(*tolerance)?;
-                None
-            }
+            ReportPolicy::Periodic { .. } => None,
+            ReportPolicy::SendOnDelta { .. } => None,
             ReportPolicy::Predictive {
-                order,
-                learning_rate,
-                tolerance,
-            } => {
-                checked_tolerance(*tolerance)?;
-                Some(LmsPredictor::new(*order, *learning_rate)?)
-            }
+                order, learning_rate, ..
+            } => Some(LmsPredictor::new(*order, *learning_rate)?),
         };
         Ok(Self {
             policy,
@@ -292,6 +280,28 @@ pub fn reconstruct(
         }
     }
     Ok(reconstruction)
+}
+
+/// Validates a reporting policy without constructing sender state.
+pub(crate) fn checked_policy(policy: &ReportPolicy) -> Result<(), CoreError> {
+    match policy {
+        ReportPolicy::Periodic { period } => {
+            if *period == 0 {
+                return Err(CoreError::InvalidPeriod { period: *period });
+            }
+            Ok(())
+        }
+        ReportPolicy::SendOnDelta { tolerance } => checked_tolerance(*tolerance),
+        ReportPolicy::Predictive {
+            order,
+            learning_rate,
+            tolerance,
+        } => {
+            checked_tolerance(*tolerance)?;
+            LmsPredictor::new(*order, *learning_rate)?;
+            Ok(())
+        }
+    }
 }
 
 /// Rejects a non-finite or non-positive reporting tolerance.
