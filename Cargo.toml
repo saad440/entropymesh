@@ -11,6 +11,19 @@ path = "./src/bin/main.rs"
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32c6"] }
 
+# IEEE 802.15.4 raw-frame transport for the node-to-node link. Optional
+# and default-off: without the `radio` feature the build keeps producing
+# the verified sensor-only firmware.
+esp-radio = { version = "1.0.0-beta.1", default-features = false, optional = true, features = [
+    "esp32c6",
+    "ieee802154",
+    "unstable",
+] }
+
+# MAC frame construction for the 802.15.4 transport; the same resolved
+# version as esp-radio's dependency serializes with.
+ieee802154 = { version = "0.6.1", default-features = false, optional = true }
+
 
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c6"] }
 esp-println = { version = "0.18.0", features = ["esp32c6"] }
@@ -24,6 +37,12 @@ entropymesh-core = { path = "core" }
 
 # Global heap for the alloc-based core types on the device.
 esp-alloc = { version = "0.11.0", features = ["esp32c6"] }
+
+[features]
+# Radio-enabled firmware images (radio sender and receiver binaries).
+# Default off, so the plain `make build` produces the sensor-only
+# firmware unchanged.
+radio = ["dep:esp-radio", "dep:ieee802154", "esp-hal/unstable"]
 
 
 # For fine tuning these settings, please refer to https://doc.rust-lang.org/cargo/reference/profiles.html

@@ -2,6 +2,17 @@ fn main() {
     linker_be_nice();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
+
+    // Node identity for the node-to-node radio link: every board is
+    // flashed from the same source tree with its own EM_NODE_ID value
+    // (0 = unset; the radio binaries then apply their role default).
+    // rustc-env makes the value readable with `env!()` inside the crate.
+    // The rerun directives keep cached builds correct when only the
+    // variable or this script changes.
+    println!("cargo:rerun-if-env-changed=EM_NODE_ID");
+    println!("cargo:rerun-if-changed=build.rs");
+    let node_id = std::env::var("EM_NODE_ID").unwrap_or_else(|_| "0".to_string());
+    println!("cargo:rustc-env=EM_NODE_ID={node_id}");
 }
 
 fn linker_be_nice() {

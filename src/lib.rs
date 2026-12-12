@@ -8,3 +8,11 @@
 
 pub mod sht40;
 pub mod telemetry;
+
+// Radio transport seam for the node-to-node link, compiled only into the
+// radio-enabled firmware images. `alloc` backs the transport's frame
+// buffers on the device heap.
+#[cfg(feature = "radio")]
+pub mod radio;
+#[cfg(feature = "radio")]
+extern crate alloc;
