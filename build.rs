@@ -13,6 +13,12 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let node_id = std::env::var("EM_NODE_ID").unwrap_or_else(|_| "0".to_string());
     println!("cargo:rustc-env=EM_NODE_ID={node_id}");
+
+    // The radio sender id a receiver image listens for (0 = unset; the
+    // receiver binary then applies its role default).
+    println!("cargo:rerun-if-env-changed=EM_PEER_ID");
+    let peer_id = std::env::var("EM_PEER_ID").unwrap_or_else(|_| "0".to_string());
+    println!("cargo:rustc-env=EM_PEER_ID={peer_id}");
 }
 
 fn linker_be_nice() {

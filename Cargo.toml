@@ -15,6 +15,11 @@ name = "radio-sender"
 path = "./src/bin/radio_sender.rs"
 required-features = ["radio"]
 
+[[bin]]
+name = "radio-receiver"
+path = "./src/bin/radio_receiver.rs"
+required-features = ["radio"]
+
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32c6"] }
 

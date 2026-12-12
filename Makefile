@@ -1,4 +1,4 @@
-.PHONY: build flash flash-sender monitor capture check check-all test replay ais transfer cooperative predictor reporting distortion clean setup-vscode-distrorust
+.PHONY: build flash flash-sender flash-receiver monitor capture check check-all test replay ais transfer cooperative predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -14,6 +14,12 @@ flash:
 # the espflash runner.
 flash-sender:
 	cargo run --release --features radio --bin radio-sender -- --port $(PORT)
+
+# Same as flash-sender for the receiver role, which listens for frames
+# from the sender node instead of sampling.
+RECEIVER_PORT ?= /dev/ttyACM1
+flash-receiver:
+	cargo run --release --features radio --bin radio-receiver -- --port $(RECEIVER_PORT)
 
 # Streams serial output from an already flashed board without re-flashing.
 # This is a plain port read: espflash's `monitor` subcommand is unusable as a

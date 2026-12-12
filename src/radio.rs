@@ -116,6 +116,21 @@ pub fn node_id_or(default: u16) -> u16 {
     }
 }
 
+/// Build-time peer id for receiver images, flashed through the
+/// `EM_PEER_ID` environment variable (`build.rs` normalizes the unset case
+/// to `"0"`).
+///
+/// Returns `default` when the variable is unset or zero. A receiver binds
+/// its reconstruction state to one sender id, so frames from other senders
+/// are counted as foreign instead of being tracked.
+#[must_use]
+pub fn peer_id_or(default: u16) -> u16 {
+    match env!("EM_PEER_ID").parse::<u16>() {
+        Ok(0) | Err(_) => default,
+        Ok(id) => id,
+    }
+}
+
 /// IEEE 802.15.4 raw-frame backend of the transport seam.
 ///
 /// Owns the esp-radio driver together with its radio-clock guards. On the
