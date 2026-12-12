@@ -6,7 +6,7 @@ EntropyMesh is a work-in-progress experimental platform, written in Rust, for in
 
 The longer-term aim is a small network of nodes that learn from their own measurements, make local decisions about what to communicate, and benefit from information available elsewhere in the network.
 
-The current implementation consists of an ESP32-C6 with a temperature/humidity sensor, performing live sensing, adaptive prediction and on-device evaluation of reporting policies.
+The current implementation consists of two ESP32-C6 nodes: one samples a temperature/humidity sensor, performing live sensing, adaptive prediction and on-device evaluation of reporting policies, and reports measurements over an IEEE 802.15.4 radio link; the other receives them and reconstructs the stream live.
 
 ## Motivation
 
@@ -36,8 +36,8 @@ Could such relationships inform distributed prediction and communication? Does t
 
 ## Current implementation
 
-- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy, mutual information and transfer entropy estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. It also defines the wire protocol and receiver-side reconstruction for the planned node-to-node link. Covered by host-side tests.
-- Firmware (repository root) — samples an SHT40 temperature/humidity sensor at approximately 1 Hz on an ESP32-C6, quantizes the temperature measurements to a 0.05 °C grid, evaluates all three reporting policies live, and produces a CSV trace of prediction diagnostics and reporting decisions.
+- [`core/`](core/) — `entropymesh-core`, a hardware-independent `no_std` library providing discrete entropy, conditional entropy, mutual information and transfer entropy estimators, quantized observations, a causal normalized least-mean-squares (NLMS) predictor, and three reporting policies: periodic, send-on-delta and predictive. It also defines the wire protocol and receiver-side reconstruction for the node-to-node radio link. Covered by host-side tests.
+- Firmware (repository root) — samples an SHT40 temperature/humidity sensor at approximately 1 Hz on an ESP32-C6, quantizes the temperature measurements to a 0.05 °C grid, evaluates all three reporting policies live, and produces a CSV trace of prediction diagnostics and reporting decisions. With the `radio` feature enabled, the same tree also builds two radio images: a sender that emits the reporting policy's transmissions and periodic heartbeat keyframes as IEEE 802.15.4 frames, and a receiver that decodes them and reconstructs the stream live.
 - [`core/examples/`](core/examples/) — reproducible experiments exploring finite-history information storage, transfer entropy between delayed signals, causal prediction alone and with an aligned neighbour series, reporting policies, and the trade-off between reporting frequency and reconstruction accuracy.
 
 ## Try it
@@ -76,15 +76,17 @@ make replay TRACE=output/trace.csv        # replay a capture through the same pi
 
 For the replay comparison, the capture must cover a device boot: run `make capture` first, it waits for output, then press the board's reset button (or replug the USB cable); the replay starts from the boot header that follows, so a few rows recorded before the reset are harmless. Let it record for a few minutes and stop it with Ctrl+C. The replay re-derives the prediction diagnostics and reporting decisions on the host from the raw temperature column alone. On captures taken this way, the host and embedded implementations have agreed on all printed diagnostic columns.
 
+Two boards form the radio link: `make flash-sender` flashes the sender onto `PORT` (default `/dev/ttyACM0`), `make flash-receiver` the receiver onto `RECEIVER_PORT` (default `/dev/ttyACM1`). The receiver prints one line per received frame - acceptance decision, reconstruction and its twin's prediction - plus a periodic status row.
+
 ## Limitations and further directions
 
-- One node, one sensor, minutes-long traces. The wire protocol and receiver-side reconstruction are implemented and tested in the core, but no radio link between nodes runs yet.
+- Two nodes, one sensor, minutes-long traces. The nodes exchange measurements over an IEEE 802.15.4 link on the bench, and the receiver's predictive twin has tracked the sender's exactly over the exchange windows; deliberate loss, longer synchronized traces and multi-node operation are not yet exercised.
 - Information-theoretic estimates use discrete plug-in estimators and depend on the quantization, history length and available sample size.
 - Information-theoretic analysis is currently performed on the host. Embedded reporting decisions are driven by prediction errors and fixed thresholds.
 - The predictor is a deliberately small NLMS filter.
 - Measuring information transfer between live nodes, and multi-node analysis, are future work.
 
-Coming up next: a second node, wireless communication and longer synchronized measurement. Beyond these, a direction of interest is whether estimates of information storage and transfer can inform the nodes' prediction and reporting strategies, allowing the network to adapt its communication behaviour to the changing informational relationships between the physical processes it observes.
+Coming up next: loss behaviour on the live link and longer synchronized measurements. Beyond these, a direction of interest is whether estimates of information storage and transfer can inform the nodes' prediction and reporting strategies, allowing the network to adapt its communication behaviour to the changing informational relationships between the physical processes it observes.
 
 ## References
 
