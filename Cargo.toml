@@ -8,6 +8,13 @@ version      = "0.1.0"
 name = "entropymesh"
 path = "./src/bin/main.rs"
 
+# Radio-enabled firmware images; skipped unless the `radio` feature is
+# enabled, so the default build stays the sensor-only firmware.
+[[bin]]
+name = "radio-sender"
+path = "./src/bin/radio_sender.rs"
+required-features = ["radio"]
+
 [dependencies]
 esp-hal = { version = "~1.2.2", features = ["esp32c6"] }
 
@@ -34,6 +41,9 @@ critical-section = "1.2.0"
 # with the host experiments. no_std + alloc only; the firmware provides a
 # global heap allocator so its alloc-based types link in unchanged.
 entropymesh-core = { path = "core" }
+
+# Math functions that no_std builds lack.
+libm = "0.2"
 
 # Global heap for the alloc-based core types on the device.
 esp-alloc = { version = "0.11.0", features = ["esp32c6"] }

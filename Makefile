@@ -1,4 +1,4 @@
-.PHONY: build flash monitor capture check check-all test replay ais transfer cooperative predictor reporting distortion clean setup-vscode-distrorust
+.PHONY: build flash flash-sender monitor capture check check-all test replay ais transfer cooperative predictor reporting distortion clean setup-vscode-distrorust
 
 export RUSTC_BOOTSTRAP := 1
 
@@ -7,6 +7,13 @@ build:
 
 flash:
 	cargo run --release
+
+# Builds and flashes the radio sender node onto the board at PORT. This is
+# the radio-enabled image (radio feature); the plain `make flash` keeps
+# flashing the sensor-only firmware. The trailing --port argument goes to
+# the espflash runner.
+flash-sender:
+	cargo run --release --features radio --bin radio-sender -- --port $(PORT)
 
 # Streams serial output from an already flashed board without re-flashing.
 # This is a plain port read: espflash's `monitor` subcommand is unusable as a

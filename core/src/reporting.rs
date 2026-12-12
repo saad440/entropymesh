@@ -167,6 +167,57 @@ impl Reporter {
         Ok(transmit)
     }
 
+    /// Treats `observation` as transmitted regardless of the policy
+    /// decision and advances the sender-side state.
+    ///
+    /// This is the sender-side half of a keyframe. A firmware that emits a
+    /// resynchronization frame on a round the policy would have skipped
+    /// still puts the actual sample on the wire, so the embedded predictor
+    /// must absorb the actual sample here to stay on the receiver twin's
+    /// trajectory: a skip under [`ReportPolicy::Predictive`] advances with
+    /// the prediction, so feeding a keyframe's sample without this method
+    /// would silently diverge the twins. The counters advance as for a
+    /// transmission - the frame is on the wire, so it counts towards
+    /// [`Reporter::transmitted`], which also satisfies the
+    /// first-transmission rules keyed on that counter.
+    ///
+    /// Returns `true`: the round is treated as transmitted.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use entropymesh_core::observations::Observation;
+    /// use entropymesh_core::reporting::{Reporter, ReportPolicy};
+    ///
+    /// let mut reporter = Reporter::new(ReportPolicy::Predictive {
+    ///     order: 2,
+    ///     learning_rate: 0.5,
+    ///     tolerance: 0.1,
+    /// })
+    /// .unwrap();
+    /// let observation = Observation {
+    ///     index: 0,
+    ///     sample: 2.0,
+    /// };
+    /// assert!(reporter.consider_transmit(&observation).unwrap());
+    /// assert_eq!(reporter.transmitted(), 1);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CoreError::NonFiniteSample`] if the sample is not finite,
+    /// via the embedded predictor under the predictive policy. The
+    /// reporter is left unchanged in that case.
+    pub fn consider_transmit(&mut self, observation: &Observation) -> Result<bool, CoreError> {
+        if let Some(predictor) = self.predictor.as_mut() {
+            predictor.observe(observation.sample)?;
+        }
+        self.last_transmitted = observation.sample;
+        self.transmitted += 1;
+        self.considered += 1;
+        Ok(true)
+    }
+
     /// The configured policy.
     pub fn policy(&self) -> &ReportPolicy {
         &self.policy

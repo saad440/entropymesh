@@ -20,6 +20,8 @@
 //! does not advance and every reporter is left untouched, so captured
 //! traces replay over a contiguous quantized stream.
 
+use libm::round;
+
 use entropymesh_core::{
     observations::{quantize, Observation},
     reporting::{Reporter, ReportPolicy},
@@ -48,8 +50,15 @@ pub const PREDICT_TOLERANCE_DEGC: f64 = 0.1;
 /// Per-round diagnostics of the quantized stream.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Diagnostics {
+    /// Stream position of this observation, starting at zero. Failed
+    /// readings do not advance it. On the radio sender this doubles as the
+    /// frame sequence number.
+    pub index: u64,
     /// Quantized sample absorbed this round.
     pub quantized: f64,
+    /// Quantization level index of the sample: the value carried on the
+    /// wire, with `quantized == level * step`.
+    pub level: i32,
     /// Prediction formed by the predictive twin before the sample was seen.
     pub prediction: f64,
     /// Strictly causal prediction error `quantized - prediction`, the
@@ -118,7 +127,44 @@ impl Telemetry {
     /// finite. The reporters cannot fail on a quantized (finite) sample,
     /// so an error leaves the whole stream processing state untouched.
     pub fn observe(&mut self, temperature_c: f64) -> Result<Diagnostics, CoreError> {
+        self.process(temperature_c, false)
+    }
+
+    /// Like [`Telemetry::observe`], with the predictive policy's round
+    /// forced to transmit for a heartbeat keyframe.
+    ///
+    /// A keyframe carries the actual sample on the wire even when the
+    /// predictive policy would suppress the round, so the embedded twin
+    /// must absorb the actual sample on exactly those rounds - that is
+    /// what keeps it on the receiver twin's trajectory (see
+    /// `consider_transmit`). The diagnostics still report the policy's own
+    /// decision in [`Diagnostics::tx_predictive`]: a heartbeat is a radio
+    /// emission, not a policy decision. The predictive transmission count
+    /// advances as for a transmission, because the keyframe is on the
+    /// wire.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Telemetry::observe`].
+    pub fn observe_radio(
+        &mut self,
+        temperature_c: f64,
+        heartbeat_due: bool,
+    ) -> Result<Diagnostics, CoreError> {
+        self.process(temperature_c, heartbeat_due)
+    }
+
+    /// Shared path of [`Telemetry::observe`] and
+    /// [`Telemetry::observe_radio`].
+    fn process(
+        &mut self,
+        temperature_c: f64,
+        heartbeat_due: bool,
+    ) -> Result<Diagnostics, CoreError> {
         let sample = quantize(temperature_c, QUANT_STEP_DEGC)?;
+        // The same rounding `quantize` performs; the level index is the
+        // wire value of the sample.
+        let level = round(temperature_c / QUANT_STEP_DEGC) as i32;
         let observation = Observation {
             index: self.index,
             sample,
@@ -139,12 +185,19 @@ impl Telemetry {
             .delta
             .consider(&observation)
             .expect("quantize validates the sample");
-        let tx_predictive = self
-            .predictive
-            .consider(&observation)
-            .expect("quantize validates the sample");
+        let tx_predictive = if heartbeat_due {
+            self.predictive
+                .consider_transmit(&observation)
+                .expect("quantize validates the sample")
+        } else {
+            self.predictive
+                .consider(&observation)
+                .expect("quantize validates the sample")
+        };
         let diagnostics = Diagnostics {
+            index: self.index,
             quantized: sample,
+            level,
             prediction,
             error,
             tx_periodic,

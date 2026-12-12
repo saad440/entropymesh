@@ -8,6 +8,7 @@
 use entropymesh_core::{
     observations::{quantize, Observation},
     packets::{AcceptOutcome, Frame},
+    predictor::LmsPredictor,
     receiver::ReceiverFeed,
     reporting::{reconstruct, Reporter, ReportPolicy},
     CoreError,
@@ -371,4 +372,68 @@ fn feed_ignores_frames_of_other_channels() {
     feed.offer(&Frame::keyframe(SENDER, 0, 7, 0, 4), STEP)
         .unwrap();
     assert!(feed.reconstruction().is_some());
+}
+
+#[test]
+fn feed_matches_sender_twin_across_heartbeat_keyframes() {
+    let policy = ReportPolicy::Predictive {
+        order: ORDER,
+        learning_rate: RATE,
+        tolerance: TOLERANCE,
+    };
+    let mut sender = Reporter::new(policy.clone()).unwrap();
+    let mut feed = ReceiverFeed::new(policy.clone()).unwrap();
+    feed.bind_stream(SENDER, 0);
+
+    let samples = fixture(200);
+    const HEARTBEAT: u64 = 10;
+    let mut since_keyframe = HEARTBEAT; // first round emits the opening keyframe
+    let mut keyframes = 0;
+    let mut samples_sent = 0;
+    for (index, &sample) in samples.iter().enumerate() {
+        let observation = Observation {
+            index: index as u64,
+            sample,
+        };
+        let keyframe_due = since_keyframe >= HEARTBEAT;
+        let transmitted = if keyframe_due {
+            // The firmware emits a keyframe on this round even if the
+            // policy would suppress it, so the sender twin absorbs the
+            // actual sample (`consider_transmit`).
+            sender.consider_transmit(&observation).unwrap()
+        } else {
+            sender.consider(&observation).unwrap()
+        };
+        if keyframe_due || transmitted {
+            let frame = if keyframe_due {
+                keyframes += 1;
+                Frame::keyframe(SENDER, 0, EPOCH, index as u32, level_of(sample))
+            } else {
+                samples_sent += 1;
+                Frame::sample(SENDER, 0, EPOCH, index as u32, level_of(sample))
+            };
+            feed.offer(&frame, STEP).unwrap();
+            // The invariant the live link depends on: after every received
+            // frame the receiver twin is bit-identical to the sender twin,
+            // including across keyframes emitted on rounds the policy
+            // itself would have suppressed.
+            assert_eq!(
+                feed.twin_prediction(),
+                sender.predictor().map(LmsPredictor::predict),
+                "twin prediction diverged at index {index}"
+            );
+            let reconstruction = feed.reconstruction().unwrap();
+            assert_eq!(reconstruction.index, index as u64);
+            assert_eq!(reconstruction.sample.to_bits(), sample.to_bits());
+        }
+        if keyframe_due {
+            since_keyframe = 0;
+        } else {
+            // Only keyframes restart the heartbeat countdown: ordinary
+            // sample frames do not postpone the next heartbeat.
+            since_keyframe += 1;
+        }
+    }
+    assert!(keyframes > 1, "test must cover mid-epoch heartbeats");
+    assert!(samples_sent > 0, "test must cover policy samples");
 }
