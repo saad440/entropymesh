@@ -13,8 +13,8 @@ The current implementation consists of two ESP32-C6 nodes: one samples a tempera
 Not every new measurement provides entirely new information. Physical processes often exhibit temporal correlations that make their future, to some extent, predictable from their past. An information-theoretic measure of this is the finite-history *active information storage*,
 
 $$
-\mathrm{AIS}_k(X) = I\!\left(X_{t+1}; X_t^{(k)}\right)
-= H(X_{t+1}) - H\!\left(X_{t+1} \mid X_t^{(k)}\right),
+\mathrm{AIS}_k(X) = I(X_{t+1}; X_t^{(k)})
+= H(X_{t+1}) - H(X_{t+1} \mid X_t^{(k)}),
 $$
 
 where $X_t^{(k)}$ denotes the last $k$ observations.
@@ -27,7 +27,7 @@ With multiple nodes, a further quantity of interest is the *transfer entropy*,
 
 $$
 T_{Y\rightarrow X}^{(\ell,k)}
-= I\!\left(X_{t+1}; Y_t^{(\ell)} \mid X_t^{(k)}\right),
+= I(X_{t+1}; Y_t^{(\ell)} \mid X_t^{(k)}),
 $$
 
 which characterizes the additional predictive information available in another node's measurement history, beyond that available in one's own.
